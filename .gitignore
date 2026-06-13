@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+data/*.json
+data/screenshots/
+data/generated-images/
+.operator-uploads/
+generated-images/
+paper_assets/
+extracted_images/
+output/
+playwright-report/
+test-results/
+.DS_Store
