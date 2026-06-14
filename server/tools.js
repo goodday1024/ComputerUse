@@ -858,7 +858,8 @@ async function withDesktopScreenshot(result, screenshotDir, extra = {}) {
 }
 
 function publicScreenshotCapture(capture) {
-  const { screenshotPath: _screenshotPath, ...publicCapture } = capture;
+  const publicCapture = { ...capture };
+  delete publicCapture.screenshotPath;
   return publicCapture;
 }
 

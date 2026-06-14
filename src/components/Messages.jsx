@@ -1,4 +1,4 @@
-import { AlertTriangle, Bot, Check, ChevronRight, Circle, FileText, Globe2, Monitor, Terminal, User, X } from 'lucide-react';
+import { AlertTriangle, Bot, Check, ChevronRight, Circle, ExternalLink, FileText, Globe2, Monitor, Terminal, User, X } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
@@ -31,7 +31,7 @@ function Welcome({ onStarter }) {
   return (
     <div className="welcome">
       <div className="welcome-orbit"><Bot size={27} /></div>
-      <p className="eyebrow">LOCAL COMPUTER AGENT</p>
+      <p className="eyebrow">COGENT LOCAL AGENT</p>
       <h1>让任务在你的电脑上完成。</h1>
       <p>可以要求我检查项目、运行命令、浏览网页，或操作 macOS 应用。高风险动作会先等待你的批准。</p>
       <div className="starter-grid">
@@ -59,7 +59,7 @@ function Message({ message, onApproval }) {
     <article className={`message ${message.role} ${message.streaming ? 'streaming' : ''}`}>
       <div className="message-avatar">{message.role === 'user' ? <User size={15} /> : <Bot size={15} />}</div>
       <div className="message-body">
-        <span className="message-author">{message.role === 'user' ? '你' : 'Operator'}</span>
+        <span className="message-author">{message.role === 'user' ? '你' : 'Cogent'}</span>
         <div className="message-content markdown">
           <Markdown content={content} />
           {message.streaming && <span className="typing-caret" aria-hidden="true" />}
@@ -129,16 +129,35 @@ function TeamArtifacts({ message, value }) {
 
 function ArtifactCard({ artifact }) {
   const href = artifact.url || artifact.path || '#';
+  function openArtifact(event) {
+    if (!href || href === '#') {
+      event.preventDefault();
+      return;
+    }
+    const target = resolveArtifactUrl(href);
+    event.preventDefault();
+    window.open(target, '_blank', 'noopener,noreferrer');
+  }
   return (
-    <a className="artifact-card" href={href} target="_blank" rel="noreferrer">
+    <a className="artifact-card" href={resolveArtifactUrl(href)} target="_blank" rel="noreferrer" onClick={openArtifact}>
       <div className="artifact-card-top">
         <span className={`artifact-kind kind-${artifact.kind || 'text'}`}>{artifact.kind || 'text'}</span>
-        <span className="artifact-open">{artifact.openLabel || '打开'}</span>
+        <span className="artifact-open"><ExternalLink size={13} />{artifact.openLabel || '打开'}</span>
       </div>
       <strong>{artifact.title || '未命名产物'}</strong>
       <p>{artifact.summary || '点击打开产物'}</p>
     </a>
   );
+}
+
+function resolveArtifactUrl(href) {
+  const value = String(href || '#');
+  if (value === '#') return value;
+  try {
+    return new URL(value, window.location.origin).toString();
+  } catch {
+    return value;
+  }
 }
 
 function Approval({ message, onApproval }) {
@@ -467,7 +486,7 @@ function isStandaloneMathLine(value) {
   if (/[一-龥]/.test(value)) return false;
   if (!/[=^_\\{}×÷*/+-]/.test(value)) return false;
   if (!/\\[A-Za-z]+/.test(value) && !/[=^_{}×÷*/+-]/.test(value)) return false;
-  if (/^[\d\s.,:;'"(){}\[\]\\/*+=^_-]+$/.test(value)) return true;
+  if (/^[\d\s.,:;'"(){}[\]\\/*+=^_-]+$/.test(value)) return true;
   return /\\[A-Za-z]+/.test(value) || /\b\d/.test(value);
 }
 

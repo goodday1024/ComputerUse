@@ -111,6 +111,10 @@ function readFileAsBase64(file) {
 }
 
 export const api = {
+  getCurrentUser: () => request('/auth/me'),
+  register: ({ name, email, password }) => request('/auth/register', { method: 'POST', body: JSON.stringify({ name, email, password }) }),
+  login: ({ email, password }) => request('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) }),
+  logout: () => request('/auth/logout', { method: 'POST', body: '{}' }),
   getSettings: () => request('/settings'),
   updateSettings: (settings) => request('/settings', { method: 'PUT', body: JSON.stringify(settings) }),
   listSkills: () => request('/skills'),

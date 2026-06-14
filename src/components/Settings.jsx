@@ -20,7 +20,7 @@ export function Settings({ settings, onSave, onClose, busy }) {
     <div className="settings-page">
       <header className="settings-header">
         <button className="icon-button" onClick={onClose} title="返回"><ArrowLeft size={17} /></button>
-        <div><strong>设置</strong><span>配置 Operator Studio 的模型、环境和权限</span></div>
+        <div><strong>设置</strong><span>配置 Cogent 的模型、环境和权限</span></div>
         <button className="save-settings" onClick={() => onSave(draft)} disabled={busy}><Save size={15} />{busy ? '保存中' : '保存设置'}</button>
       </header>
       <div className="settings-layout">

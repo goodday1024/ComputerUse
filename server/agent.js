@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { addMessage, enqueueTask, getApiKey, getSession, getSettings, persistStore, shiftQueuedTask, updateQueuedTask, deleteQueuedTask, moveQueuedTask, updateSessionRun, updateToolRequest } from './store.js';
 import { executeTool, getEnabledToolDefinitions, isRiskyTool, toolSummary } from './tools.js';
 
-const systemPrompt = `You are Operator Studio, a local computer-use coding and browser agent.
+const systemPrompt = `You are Cogent, a local computer-use coding and browser agent.
 You can inspect files, run commands, control a browser, and use desktop automation tools.
 Prefer small, inspectable steps. Explain results in Chinese when the user speaks Chinese.
 For browser work, call browser_action inspect after page changes and prefer selectors returned in snapshot.links, snapshot.forms, and snapshot.buttons.

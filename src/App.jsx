@@ -1,5 +1,6 @@
 import { PanelRightOpen, Settings as SettingsIcon, Square } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AuthPage } from './components/AuthPage.jsx';
 import { Composer } from './components/Composer.jsx';
 import { ContextPanel } from './components/ContextPanel.jsx';
 import { Messages } from './components/Messages.jsx';
@@ -8,6 +9,10 @@ import { Sidebar } from './components/Sidebar.jsx';
 import { api } from './lib/api.js';
 
 export function App() {
+  const [user, setUser] = useState(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
   const [sessions, setSessions] = useState([]);
   const [activeId, setActiveId] = useState(null);
   const [session, setSession] = useState(null);
@@ -58,8 +63,17 @@ export function App() {
 
   useEffect(() => {
     mountedRef.current = true;
+    api.getCurrentUser()
+      .then(({ user: currentUser }) => setUser(currentUser))
+      .catch(() => setUser(null))
+      .finally(() => setAuthChecked(true));
+  }, []);
+
+  useEffect(() => {
+    if (!authChecked || !user) return;
+    mountedRef.current = true;
     bootstrap();
-  }, [bootstrap]);
+  }, [authChecked, user, bootstrap]);
 
   useEffect(() => {
     if (!settings) return;
@@ -81,6 +95,9 @@ export function App() {
   const pendingApproval = useMemo(() => session?.messages?.some((message) => message.role === 'approval' && message.status === 'pending'), [session]);
   const taskActive = ['running', 'stopping'].includes(session?.runStatus);
   const queueMode = taskActive || pendingApproval;
+  const currentSettings = settings || defaultSettings;
+  const currentSession = session || defaultSession;
+  const teamAgents = useMemo(() => deriveTeamAgents(currentSession.messages || [], currentSession.runStatus), [currentSession.messages, currentSession.runStatus]);
 
   async function refreshSessions(id = activeId) {
     const list = await api.listSessions();
@@ -158,6 +175,45 @@ export function App() {
       setScreen('task');
     } catch (caught) { showError(caught); }
     finally { setBusy(false); }
+  }
+
+  async function submitAuth({ mode, name, email, password }) {
+    setAuthBusy(true);
+    setAuthError('');
+    try {
+      const result = mode === 'register'
+        ? await api.register({ name, email, password })
+        : await api.login({ email, password });
+      setUser(result.user);
+      setSessions([]);
+      setActiveId(null);
+      setSession(null);
+      setSettings(null);
+      setScreen('task');
+    } catch (caught) {
+      setAuthError(caught.message || String(caught));
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function logout() {
+    setBusy(true);
+    setError('');
+    try {
+      await api.logout();
+    } catch {
+      // Clearing local UI state is still correct if the server session already expired.
+    } finally {
+      clearTypingQueues();
+      setUser(null);
+      setSessions([]);
+      setActiveId(null);
+      setSession(null);
+      setSettings(null);
+      setScreen('task');
+      setBusy(false);
+    }
   }
 
   async function stopTask() {
@@ -292,15 +348,20 @@ export function App() {
     });
   }
 
-  const currentSettings = settings || defaultSettings;
-  const currentSession = session || defaultSession;
+  if (!authChecked) {
+    return <div className="loading-screen">正在检查登录状态</div>;
+  }
+
+  if (!user) {
+    return <AuthPage onSubmit={submitAuth} busy={authBusy} error={authError} />;
+  }
 
   if (screen === 'settings') {
     return <Settings settings={currentSettings} onSave={saveSettings} onClose={() => setScreen('task')} busy={busy} />;
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${contextOpen ? 'context-open' : 'context-closed'}`}>
       <Sidebar
         sessions={sessions}
         activeId={activeId}
@@ -310,10 +371,12 @@ export function App() {
         onSettings={() => setScreen('settings')}
         collapsed={sidebarCollapsed}
         onCollapse={() => setSidebarCollapsed((value) => !value)}
+        user={user}
+        onLogout={logout}
       />
       <main className="task-surface">
         <header className="task-header">
-          <div><p>{session ? `当前任务 · ${runStatusLabel(session.runStatus)}` : '正在启动'}</p><h2>{session?.title || 'Operator Studio'}</h2></div>
+          <div><p>{session ? `当前任务 · ${runStatusLabel(session.runStatus)}` : '正在启动'}</p><h2>{session?.title || 'Cogent'}</h2></div>
           <div className="header-actions">
             {taskActive && <button className="stop-button" onClick={stopTask} disabled={session?.runStatus === 'stopping'}><Square size={14} />{session?.runStatus === 'stopping' ? '停止中' : '停止'}</button>}
             <button className="tool-button" onClick={() => setScreen('settings')}><SettingsIcon size={16} />设置</button>
@@ -326,7 +389,7 @@ export function App() {
               {bootstrapError ? (
                 <>
                   <p className="eyebrow">启动失败</p>
-                  <h1>Operator Studio 无法完成初始化</h1>
+                  <h1>Cogent 无法完成初始化</h1>
                   <p>{bootstrapError}</p>
                 </>
               ) : (
@@ -344,7 +407,7 @@ export function App() {
           {error && <div className="error-banner">{error}</div>}
           <Messages messages={currentSession.messages || []} onApproval={resolveApproval} onStarter={sendMessage} />
         </section>
-        <Composer onSubmit={sendMessage} busy={busy && !queueMode} disabled={!settings || !session} model={currentSettings.model} status={queueMode ? 'queueing' : currentSession.runStatus} />
+        <Composer onSubmit={sendMessage} busy={busy && !queueMode} disabled={!settings || !session} model={currentSettings.model} status={queueMode ? 'queueing' : currentSession.runStatus} teamAgents={teamAgents} />
       </main>
       {contextOpen && <ContextPanel
         settings={currentSettings}
@@ -394,8 +457,55 @@ const defaultSettings = {
 
 const defaultSession = {
   id: null,
-  title: 'Operator Studio',
+  title: 'Cogent',
   runStatus: 'idle',
   messages: [],
   taskQueue: [],
 };
+
+function deriveTeamAgents(messages = [], runStatus = 'idle') {
+  const latestRequestIndex = findLastIndex(messages, (message) => message.role === 'tool_request' && message.name === 'team_action');
+  if (latestRequestIndex === -1) return [];
+  const request = messages[latestRequestIndex];
+  const result = messages.slice(latestRequestIndex + 1).find((message) => message.role === 'tool_result' && message.name === 'team_action' && message.callId === request.callId);
+  const tasks = Array.isArray(request.arguments?.tasks) ? request.arguments.tasks : [];
+  const parsedResult = parseJson(result?.content);
+  const workers = Array.isArray(parsedResult?.workers) ? parsedResult.workers : [];
+  const artifacts = Array.isArray(parsedResult?.artifacts) ? parsedResult.artifacts : [];
+  if (!tasks.length && !workers.length) return [];
+
+  const running = request.status === 'running' || (!result && runStatus === 'running');
+  const count = Math.max(tasks.length, workers.length);
+  const parallelism = Math.max(1, Math.min(Number(request.arguments?.parallelism) || count, count));
+  return Array.from({ length: count }, (_, index) => {
+    const task = tasks[index] || {};
+    const worker = workers[index] || {};
+    const title = worker.title || task.title || `Agent ${index + 1}`;
+    const artifact = artifacts[index] || artifacts.find((item) => item?.url && item.url === worker.artifactUrl);
+    return {
+      id: `${request.callId || 'team'}-${index}`,
+      index,
+      title,
+      prompt: task.prompt || '',
+      kind: task.kind || artifact?.kind || 'markdown',
+      filename: task.filename || artifact?.filename || '',
+      status: worker.status || (result ? 'completed' : running && index < parallelism ? 'running' : request.status || 'queued'),
+      summary: worker.summary || (running ? '正在执行分配的子任务' : '等待团队结果'),
+      artifactUrl: worker.artifactUrl || artifact?.url || '',
+      objective: request.arguments?.objective || parsedResult?.objective || '',
+      teamRunId: parsedResult?.teamRunId || '',
+    };
+  });
+}
+
+function findLastIndex(items, predicate) {
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    if (predicate(items[index], index)) return index;
+  }
+  return -1;
+}
+
+function parseJson(value) {
+  if (!value) return null;
+  try { return JSON.parse(value); } catch { return null; }
+}

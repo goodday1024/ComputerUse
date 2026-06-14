@@ -3,7 +3,7 @@ import cors from 'cors';
 import path from 'node:path';
 import { closeBrowser } from './browser.js';
 import { continueAgent, deleteAgentQueueItem, directAgentMessage, enqueueAgentTask, guideAgent, moveAgentQueueItem, resolveApproval, resolveApprovalStream, runAgent, runAgentStream, stopAgent, updateAgentQueueItem } from './agent.js';
-import { createSession, deleteSession, getSession, getSettings, listSessions, loadStore, updateSettings } from './store.js';
+import { createSession, deleteSession, getSession, getSettings, getUserBySessionToken, listSessions, loadStore, loginUser, logoutUser, registerUser, updateSettings } from './store.js';
 import { saveSessionFiles } from './uploads.js';
 import { createSkillRecord, deleteSkillRecord, importSkillRecord, listSkillRecords, readSkillRecord, updateSkillRecord } from './skills.js';
 
@@ -11,6 +11,7 @@ await loadStore();
 
 const app = express();
 const port = Number(process.env.PORT || 4318);
+const AUTH_COOKIE = 'cogent_session';
 
 app.use(cors());
 app.use(express.json({ limit: '64mb' }));
@@ -19,6 +20,48 @@ app.use('/generated-images', express.static(path.resolve('data/generated-images'
 app.use('/artifacts', express.static(path.resolve('data/artifacts')));
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
+
+app.get('/api/auth/me', async (req, res, next) => {
+  try {
+    const user = await getUserBySessionToken(readCookie(req, AUTH_COOKIE));
+    if (!user) return res.status(401).json({ error: 'Not authenticated' });
+    return res.json({ user });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post('/api/auth/register', async (req, res, next) => {
+  try {
+    const result = await registerUser(req.body || {});
+    setAuthCookie(res, result.token);
+    res.status(201).json({ user: result.user });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post('/api/auth/login', async (req, res, next) => {
+  try {
+    const result = await loginUser(req.body || {});
+    setAuthCookie(res, result.token);
+    res.json({ user: result.user });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post('/api/auth/logout', async (req, res, next) => {
+  try {
+    await logoutUser(readCookie(req, AUTH_COOKIE));
+    clearAuthCookie(res);
+    res.status(204).end();
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.use('/api', requireAuth);
 
 app.get('/api/settings', (_req, res) => res.json(getSettings()));
 app.put('/api/settings', async (req, res, next) => {
@@ -195,8 +238,47 @@ app.post('/api/sessions/:id/approvals/:approvalId/stream', async (req, res) => {
 
 app.use((error, _req, res, _next) => {
   console.error(error);
-  res.status(500).json({ error: error.message || 'Internal server error' });
+  const status = ['Email is required', 'Email is invalid', 'Password must be at least 8 characters', 'Email is already registered', 'Email or password is incorrect'].includes(error.message) ? 400 : 500;
+  res.status(status).json({ error: error.message || 'Internal server error' });
 });
+
+async function requireAuth(req, res, next) {
+  try {
+    const user = await getUserBySessionToken(readCookie(req, AUTH_COOKIE));
+    if (!user) return res.status(401).json({ error: 'Not authenticated' });
+    req.user = user;
+    next();
+  } catch (error) {
+    next(error);
+  }
+}
+
+function setAuthCookie(res, token) {
+  const maxAge = 1000 * 60 * 60 * 24 * 14;
+  res.cookie(AUTH_COOKIE, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    maxAge,
+    path: '/',
+  });
+}
+
+function clearAuthCookie(res) {
+  res.clearCookie(AUTH_COOKIE, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+  });
+}
+
+function readCookie(req, name) {
+  const header = req.headers.cookie || '';
+  const pair = header.split(';').map((item) => item.trim()).find((item) => item.startsWith(`${name}=`));
+  if (!pair) return '';
+  return decodeURIComponent(pair.slice(name.length + 1));
+}
 
 async function streamAgentResponse(res, run) {
   res.writeHead(200, {
@@ -222,7 +304,7 @@ async function streamAgentResponse(res, run) {
 }
 
 const server = app.listen(port, () => {
-  console.log(`Operator Studio API listening on http://localhost:${port}`);
+  console.log(`Cogent API listening on http://localhost:${port}`);
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

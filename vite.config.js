@@ -8,6 +8,7 @@ export default defineConfig({
     proxy: {
       '/api': 'http://localhost:4318',
       '/screenshots': 'http://localhost:4318',
+      '/artifacts': 'http://localhost:4318',
     },
   },
 });

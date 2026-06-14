@@ -1,16 +1,19 @@
-import { ArrowUp, FileText, Globe2, ListPlus, MessageCircle, Monitor, Paperclip, Send, Sparkles, SquareTerminal, X } from 'lucide-react';
+import { ArrowUp, CheckCircle2, CircleDashed, Clock3, ExternalLink, FileText, Globe2, ListPlus, MessageCircle, Monitor, Paperclip, Send, Sparkles, SquareTerminal, UserRound, UsersRound, X } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { TeamView } from './TeamView.jsx';
 
 const maxFiles = 8;
 const maxFileSize = 15 * 1024 * 1024;
 const maxTotalSize = 40 * 1024 * 1024;
 
-export function Composer({ onSubmit, busy, disabled, model, status }) {
+export function Composer({ onSubmit, busy, disabled, model, status, teamAgents = [] }) {
   const [value, setValue] = useState('');
   const [files, setFiles] = useState([]);
   const [fileError, setFileError] = useState('');
   const [mode, setMode] = useState('queue');
   const [submitting, setSubmitting] = useState(false);
+  const [selectedAgentId, setSelectedAgentId] = useState(null);
+  const [teamViewOpen, setTeamViewOpen] = useState(false);
   const inputRef = useRef(null);
 
   async function submit() {
@@ -60,9 +63,57 @@ export function Composer({ onSubmit, busy, disabled, model, status }) {
   const activeBusy = busy || submitting;
   const canSend = (value.trim() || files.length) && !activeBusy && !disabled;
   const running = status === 'running' || status === 'stopping' || status === 'queueing';
+  const selectedAgent = teamAgents.find((agent) => agent.id === selectedAgentId) || null;
 
   return (
     <div className="composer-wrap">
+      {!!teamAgents.length && (
+        <div className="team-dock" aria-label="Agent 团队状态">
+          <div className="team-dock-head">
+            <div className="team-avatar-row">
+              {teamAgents.map((agent) => (
+                <button
+                  key={agent.id}
+                  type="button"
+                  className={`team-avatar agent-${agent.status} ${selectedAgent?.id === agent.id ? 'active' : ''}`}
+                  onClick={() => setSelectedAgentId((current) => (current === agent.id ? null : agent.id))}
+                  title={`${agent.title}：${statusLabel(agent.status)}`}
+                >
+                  {agent.status === 'completed' ? <CheckCircle2 size={16} /> : agent.status === 'failed' ? <X size={15} /> : agent.status === 'queued' ? <Clock3 size={15} /> : <UserRound size={15} />}
+                  <span>{agent.index + 1}</span>
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className={`teamview-toggle ${teamViewOpen ? 'active' : ''}`}
+              onClick={() => setTeamViewOpen((value) => !value)}
+              title="TeamView"
+            >
+              <UsersRound size={15} />TeamView
+            </button>
+          </div>
+          {teamViewOpen && <TeamView agents={teamAgents} />}
+          {selectedAgent && (
+            <div className="team-agent-panel">
+              <div className="team-agent-head">
+                <div>
+                  <strong>{selectedAgent.title}</strong>
+                  <span>{statusLabel(selectedAgent.status)} · {selectedAgent.kind}</span>
+                </div>
+                <CircleDashed size={16} />
+              </div>
+              <p>{selectedAgent.summary || selectedAgent.prompt || '正在处理分配的任务'}</p>
+              {selectedAgent.prompt && <pre>{selectedAgent.prompt}</pre>}
+              {selectedAgent.artifactUrl && (
+                <a href={resolveArtifactHref(selectedAgent.artifactUrl)} target="_blank" rel="noreferrer">
+                  <ExternalLink size={14} />打开产物
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       <div className={`composer ${activeBusy ? 'busy' : ''}`}>
         <input
           ref={inputRef}
@@ -113,6 +164,25 @@ export function Composer({ onSubmit, busy, disabled, model, status }) {
       <p className="composer-footnote">{fileError || `${model} · Cmd+Enter 发送 · 本地工具调用可能需要你的批准`}</p>
     </div>
   );
+}
+
+function statusLabel(status) {
+  return {
+    queued: '排队中',
+    running: '执行中',
+    completed: '已完成',
+    failed: '失败',
+  }[status] || '执行中';
+}
+
+function resolveArtifactHref(href) {
+  const value = String(href || '#');
+  if (value === '#') return value;
+  try {
+    return new URL(value, window.location.origin).toString();
+  } catch {
+    return value;
+  }
 }
 
 function disabledPlaceholder(status) {

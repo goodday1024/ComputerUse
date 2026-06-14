@@ -1,6 +1,6 @@
-import { Bot, MessageSquareText, MoreHorizontal, PanelLeftClose, Plus, Settings, Trash2 } from 'lucide-react';
+import { Bot, LogOut, MessageSquareText, MoreHorizontal, PanelLeftClose, Plus, Settings, Trash2 } from 'lucide-react';
 
-export function Sidebar({ sessions, activeId, onSelect, onCreate, onDelete, onSettings, collapsed, onCollapse }) {
+export function Sidebar({ sessions, activeId, onSelect, onCreate, onDelete, onSettings, collapsed, onCollapse, user, onLogout }) {
   if (collapsed) {
     return (
       <aside className="sidebar sidebar-collapsed">
@@ -8,6 +8,7 @@ export function Sidebar({ sessions, activeId, onSelect, onCreate, onDelete, onSe
         <button className="icon-button" onClick={onCreate} title="新建任务"><Plus size={17} /></button>
         <span className="sidebar-spacer" />
         <button className="icon-button" onClick={onSettings} title="设置"><Settings size={17} /></button>
+        <button className="icon-button" onClick={onLogout} title="退出登录"><LogOut size={17} /></button>
       </aside>
     );
   }
@@ -15,7 +16,7 @@ export function Sidebar({ sessions, activeId, onSelect, onCreate, onDelete, onSe
   return (
     <aside className="sidebar">
       <div className="sidebar-top">
-        <div className="brand-lockup"><span className="brand-mark"><Bot size={18} /></span><strong>Operator</strong></div>
+        <div className="brand-lockup"><span className="brand-mark"><Bot size={18} /></span><strong>Cogent</strong></div>
         <button className="icon-button" onClick={onCollapse} title="收起侧栏"><PanelLeftClose size={17} /></button>
       </div>
       <button className="new-task" onClick={onCreate}><Plus size={16} />新任务</button>
@@ -32,8 +33,14 @@ export function Sidebar({ sessions, activeId, onSelect, onCreate, onDelete, onSe
         {!sessions.length && <p className="empty-copy">还没有任务。创建一个任务开始。</p>}
       </div>
       <div className="sidebar-bottom">
-        <button className="settings-button" onClick={onSettings}><Settings size={16} /><span>设置</span></button>
-        <span className="version">LOCAL · 0.1</span>
+        <div className="sidebar-account">
+          <strong>{user?.name || 'Cogent'}</strong>
+          <span>{user?.email || 'LOCAL · 0.1'}</span>
+        </div>
+        <div className="sidebar-bottom-actions">
+          <button className="icon-button" onClick={onSettings} title="设置"><Settings size={16} /></button>
+          <button className="icon-button" onClick={onLogout} title="退出登录"><LogOut size={16} /></button>
+        </div>
       </div>
     </aside>
   );
